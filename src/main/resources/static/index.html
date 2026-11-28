@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Students Manager</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  form { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  input { padding: .4rem; }
+  button { padding: .4rem .8rem; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border-bottom: 1px solid #ddd; padding: .5rem; text-align: left; }
+  #error { color: #b00020; min-height: 1.2rem; }
+</style>
+</head>
+<body>
+<h1>Students Manager</h1>
+<p id="error" role="alert"></p>
+<form id="form">
+  <input id="name" placeholder="Name" required maxlength="100">
+  <input id="age" type="number" placeholder="Age" min="1" max="150" required>
+  <input id="className" placeholder="Class" required maxlength="50">
+  <button type="submit" id="submit">Add</button>
+  <button type="button" id="cancel" hidden>Cancel</button>
+</form>
+<table>
+  <thead><tr><th>Name</th><th>Age</th><th>Class</th><th>Actions</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<script>
+const API = '/api/students';
+const $ = id => document.getElementById(id);
+let editingId = null;
+
+async function request(url, options) {
+  const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...options });
+  if (!res.ok) {
+    let msg = res.statusText;
+    try { const p = await res.json(); msg = p.detail || p.title || msg; } catch (e) {}
+    throw new Error(msg);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+function showError(e) { $('error').textContent = e ? e.message : ''; }
+
+async function load() {
+  try {
+    const students = await request(API);
+    const rows = $('rows');
+    rows.replaceChildren();
+    for (const s of students) {
+      const tr = document.createElement('tr');
+      for (const v of [s.name, s.age, s.className]) {
+        const td = document.createElement('td');
+        td.textContent = v;
+        tr.appendChild(td);
+      }
+      const actions = document.createElement('td');
+      const edit = document.createElement('button');
+      edit.textContent = 'Edit';
+      edit.onclick = () => startEdit(s);
+      const del = document.createElement('button');
+      del.textContent = 'Delete';
+      del.onclick = () => remove(s.id);
+      actions.append(edit, ' ', del);
+      tr.appendChild(actions);
+      rows.appendChild(tr);
+    }
+    showError();
+  } catch (e) { showError(e); }
+}
+
+function startEdit(s) {
+  editingId = s.id;
+  $('name').value = s.name;
+  $('age').value = s.age;
+  $('className').value = s.className;
+  $('submit').textContent = 'Update';
+  $('cancel').hidden = false;
+}
+
+function resetForm() {
+  editingId = null;
+  $('form').reset();
+  $('submit').textContent = 'Add';
+  $('cancel').hidden = true;
+}
+
+async function remove(id) {
+  if (!confirm('Delete this student?')) return;
+  try {
+    await request(`${API}/${id}`, { method: 'DELETE' });
+    if (editingId === id) resetForm();
+    load();
+  } catch (e) { showError(e); }
+}
+
+$('cancel').onclick = resetForm;
+$('form').onsubmit = async ev => {
+  ev.preventDefault();
+  const body = JSON.stringify({
+    name: $('name').value.trim(),
+    age: Number($('age').value),
+    className: $('className').value.trim()
+  });
+  try {
+    await request(editingId ? `${API}/${editingId}` : API, { method: editingId ? 'PUT' : 'POST', body });
+    resetForm();
+    load();
+  } catch (e) { showError(e); }
+};
+
+load();
+</script>
+</body>
+</html>
