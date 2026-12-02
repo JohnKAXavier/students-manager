@@ -2,11 +2,13 @@ package com.vinsguru.students.controller;
 
 import com.vinsguru.students.dto.StudentRequest;
 import com.vinsguru.students.dto.StudentResponse;
+import com.vinsguru.students.exceptions.InvalidQueryParameterException;
 import com.vinsguru.students.service.StudentService;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -27,8 +30,8 @@ public class StudentController {
     }
 
     @GetMapping
-    public List<StudentResponse> findAll() {
-        return service.findAll();
+    public List<StudentResponse> findAll(@RequestParam MultiValueMap<String, String> params) {
+        return service.findAll(single(params, "className"), single(params, "name"));
     }
 
     @GetMapping("/{id}")
@@ -51,5 +54,16 @@ public class StudentController {
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         service.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    private static String single(MultiValueMap<String, String> params, String key) {
+        List<String> values = params.get(key);
+        if (values == null) {
+            return null;
+        }
+        if (values.size() > 1) {
+            throw new InvalidQueryParameterException(key);
+        }
+        return values.get(0);
     }
 }

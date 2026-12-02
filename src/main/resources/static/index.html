@@ -7,16 +7,20 @@
 <style>
   body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #222; }
   form { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
-  input { padding: .4rem; }
+  input, select { padding: .4rem; }
   button { padding: .4rem .8rem; cursor: pointer; }
+  .filters { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .empty { text-align: center; color: #666; }
   table { width: 100%; border-collapse: collapse; }
   th, td { border-bottom: 1px solid #ddd; padding: .5rem; text-align: left; }
   #error { color: #b00020; min-height: 1.2rem; }
+  #notice { color: #1b7f3b; min-height: 1.2rem; }
 </style>
 </head>
 <body>
 <h1>Students Manager</h1>
 <p id="error" role="alert"></p>
+<p id="notice" role="status"></p>
 <form id="form">
   <input id="name" placeholder="Name" required maxlength="100">
   <input id="age" type="number" placeholder="Age" min="1" max="150" required>
@@ -24,6 +28,11 @@
   <button type="submit" id="submit">Add</button>
   <button type="button" id="cancel" hidden>Cancel</button>
 </form>
+<div class="filters">
+  <select id="filterClass" aria-label="Filter by class"><option value="">All classes</option></select>
+  <input id="filterName" type="search" placeholder="Search by name" aria-label="Search by name">
+  <button type="button" id="clearFilters">Clear filters</button>
+</div>
 <table>
   <thead><tr><th>Name</th><th>Age</th><th>Class</th><th>Actions</th></tr></thead>
   <tbody id="rows"></tbody>
@@ -31,7 +40,14 @@
 <script>
 const API = '/api/students';
 const $ = id => document.getElementById(id);
+const MIN_NAME_LENGTH = 2;
+const DEBOUNCE_MS = 300;
+const NOTICE_MS = 3000;
 let editingId = null;
+let loadSeq = 0;
+let lastQuery = null;
+let debounceTimer = null;
+let noticeTimer = null;
 
 async function request(url, options) {
   const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...options });
@@ -45,31 +61,87 @@ async function request(url, options) {
 
 function showError(e) { $('error').textContent = e ? e.message : ''; }
 
-async function load() {
-  try {
-    const students = await request(API);
-    const rows = $('rows');
-    rows.replaceChildren();
-    for (const s of students) {
-      const tr = document.createElement('tr');
-      for (const v of [s.name, s.age, s.className]) {
-        const td = document.createElement('td');
-        td.textContent = v;
-        tr.appendChild(td);
-      }
-      const actions = document.createElement('td');
-      const edit = document.createElement('button');
-      edit.textContent = 'Edit';
-      edit.onclick = () => startEdit(s);
-      const del = document.createElement('button');
-      del.textContent = 'Delete';
-      del.onclick = () => remove(s.id);
-      actions.append(edit, ' ', del);
-      tr.appendChild(actions);
-      rows.appendChild(tr);
+function showNotice(msg) {
+  $('notice').textContent = msg;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { $('notice').textContent = ''; }, NOTICE_MS);
+}
+
+function activeFilters() {
+  const params = new URLSearchParams();
+  const className = $('filterClass').value;
+  const name = $('filterName').value.trim();
+  if (className) params.set('className', className);
+  if (name.length >= MIN_NAME_LENGTH) params.set('name', name);
+  return params;
+}
+
+function render(students, filtered) {
+  const rows = $('rows');
+  rows.replaceChildren();
+  if (students.length === 0) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 4;
+    td.className = 'empty';
+    td.textContent = filtered ? 'No students match the filters' : 'No results found';
+    tr.appendChild(td);
+    rows.appendChild(tr);
+    return;
+  }
+  for (const s of students) {
+    const tr = document.createElement('tr');
+    for (const v of [s.name, s.age, s.className]) {
+      const td = document.createElement('td');
+      td.textContent = v;
+      tr.appendChild(td);
     }
+    const actions = document.createElement('td');
+    const edit = document.createElement('button');
+    edit.textContent = 'Edit';
+    edit.onclick = () => startEdit(s);
+    const del = document.createElement('button');
+    del.textContent = 'Delete';
+    del.onclick = () => remove(s.id);
+    actions.append(edit, ' ', del);
+    tr.appendChild(actions);
+    rows.appendChild(tr);
+  }
+}
+
+async function load() {
+  const seq = ++loadSeq;
+  const query = activeFilters().toString();
+  lastQuery = query;
+  try {
+    const students = await request(query ? `${API}?${query}` : API);
+    if (seq !== loadSeq) return;
+    render(students, query !== '');
     showError();
-  } catch (e) { showError(e); }
+  } catch (e) {
+    if (seq === loadSeq) showError(e);
+  }
+}
+
+function updateClassOptions(students) {
+  const select = $('filterClass');
+  const selected = select.value.toLowerCase();
+  const byKey = new Map();
+  for (const s of students) {
+    const key = s.className.toLowerCase();
+    if (!byKey.has(key)) byKey.set(key, s.className);
+  }
+  const names = [...byKey.values()].sort((a, b) => a.localeCompare(b));
+  select.replaceChildren(new Option('All classes', ''));
+  for (const n of names) select.append(new Option(n, n));
+  select.value = names.find(n => n.toLowerCase() === selected) ?? '';
+}
+
+async function refresh() {
+  try {
+    updateClassOptions(await request(API));
+  } catch (e) { showError(e); return; }
+  await load();
 }
 
 function startEdit(s) {
@@ -93,11 +165,25 @@ async function remove(id) {
   try {
     await request(`${API}/${id}`, { method: 'DELETE' });
     if (editingId === id) resetForm();
-    load();
+    refresh();
   } catch (e) { showError(e); }
 }
 
 $('cancel').onclick = resetForm;
+$('filterClass').onchange = load;
+$('filterName').oninput = () => {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => {
+    if (activeFilters().toString() !== lastQuery) load();
+  }, DEBOUNCE_MS);
+};
+$('clearFilters').onclick = () => {
+  clearTimeout(debounceTimer);
+  $('filterClass').value = '';
+  $('filterName').value = '';
+  resetForm();
+  load();
+};
 $('form').onsubmit = async ev => {
   ev.preventDefault();
   const body = JSON.stringify({
@@ -108,11 +194,12 @@ $('form').onsubmit = async ev => {
   try {
     await request(editingId ? `${API}/${editingId}` : API, { method: editingId ? 'PUT' : 'POST', body });
     resetForm();
-    load();
+    showNotice('Student saved successfully');
+    refresh();
   } catch (e) { showError(e); }
 };
 
-load();
+refresh();
 </script>
 </body>
 </html>

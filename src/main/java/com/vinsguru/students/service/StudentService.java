@@ -21,8 +21,20 @@ public class StudentService {
     }
 
     @Transactional(readOnly = true)
-    public List<StudentResponse> findAll() {
-        return repository.findAll().stream().map(StudentMapper::toResponse).toList();
+    public List<StudentResponse> findAll(String className, String name) {
+        String classFilter = normalize(className);
+        String nameFilter = normalize(name);
+        List<Student> students;
+        if (classFilter == null && nameFilter == null) {
+            students = repository.findAll();
+        } else if (nameFilter == null) {
+            students = repository.findByClassNameIgnoreCase(classFilter);
+        } else if (classFilter == null) {
+            students = repository.findByNameContainingIgnoreCase(nameFilter);
+        } else {
+            students = repository.findByClassNameIgnoreCaseAndNameContainingIgnoreCase(classFilter, nameFilter);
+        }
+        return students.stream().map(StudentMapper::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
@@ -42,6 +54,10 @@ public class StudentService {
 
     public void delete(Long id) {
         repository.delete(getOrThrow(id));
+    }
+
+    private static String normalize(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private Student getOrThrow(Long id) {
