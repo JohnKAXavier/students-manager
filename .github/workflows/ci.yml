@@ -14,11 +14,11 @@ jobs:
       - name: Baixar o código
         uses: actions/checkout@v4
 
-      - name: Instalar Java 21
+      - name: Instalar Java 25
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
           cache: maven            # reaproveita dependências entre execuções
 
       - name: Compilar e testar
