@@ -45,7 +45,6 @@ class StudentApiIntegrationTest {
         assertThat(response.getBody().id()).isNotNull();
         assertThat(response.getBody().name()).isEqualTo("Alice");
         assertThat(response.getBody().className()).isEqualTo("10A");
-        assertEquals(1,2);
     }
 
     @Test
