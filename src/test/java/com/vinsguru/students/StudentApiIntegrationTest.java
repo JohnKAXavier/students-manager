@@ -58,6 +58,7 @@ class StudentApiIntegrationTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).contains(created);
+        assertEquals(1,2);
     }
 
     @Test
