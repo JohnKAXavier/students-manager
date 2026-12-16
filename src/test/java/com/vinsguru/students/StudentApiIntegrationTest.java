@@ -1,6 +1,7 @@
 package com.vinsguru.students;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.vinsguru.students.dto.StudentRequest;
 import com.vinsguru.students.dto.StudentResponse;
@@ -44,6 +45,7 @@ class StudentApiIntegrationTest {
         assertThat(response.getBody().id()).isNotNull();
         assertThat(response.getBody().name()).isEqualTo("Alice");
         assertThat(response.getBody().className()).isEqualTo("10A");
+        assertEquals(1,2);
     }
 
     @Test
