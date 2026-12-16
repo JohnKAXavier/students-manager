@@ -1,0 +1,8 @@
+name: Hello pipeline
+on: [push]
+jobs:
+  ola:
+    runs-on: ubuntu-latest
+    steps:
+      - run: date
+      - run: echo ${{ github.ref_name }}
